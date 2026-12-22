@@ -10,3 +10,4 @@ textarea { width: 100%; box-sizing: border-box; font: inherit; }
 textarea.title, textarea.h1 { font-size: 1.4rem; font-weight: bold; }
 textarea.h2 { font-weight: bold; }
 th, td { text-align: left; vertical-align: top; border: 1px solid #ddd; padding: .5rem; }
+.conflict { border: 2px solid #a3162b; padding: 0 1rem 1rem; }

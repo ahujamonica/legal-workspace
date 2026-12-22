@@ -8,37 +8,93 @@ const format = (text) => text.split(/(\*\*\*.+?\*\*\*|\*\*.+?\*\*|\*.+?\*)/).map
 });
 const TYPES = { title: "Title", h1: "Heading 1", h2: "Heading 2", p: "Text", bullet: "Bullet", number: "Numbered" };
 
-export default function Editor({ api, doc, docs, canEdit, onClose }) {
+export default function Editor({ api, token, doc, docs, canEdit, onClose }) {
   const [blocks, setBlocks] = useState(null);
   const [version, setVersion] = useState(0);
   const [comments, setComments] = useState([]);
   const [status, setStatus] = useState("Saved");
   const [source, setSource] = useState(null);
+  const [conflict, setConflict] = useState(null);
+  const [choices, setChoices] = useState({});
+  const [online, setOnline] = useState([]);
+  const [offline, setOffline] = useState(false);
+  const [revoked, setRevoked] = useState(false);
   const latest = useRef(null);
+  const base = useRef(null);     // last copy the server and this tab agreed on
+  const pending = useRef(null);  // a save sent but not yet confirmed
+  const state = useRef({});
   const selection = useRef({});
   latest.current = blocks;
+  state.current = { ...state.current, status };
   const url = `/documents/${doc.id}`;
   const fetchDraft = async () => (await api(url + "/draft")).json();
+  const lose = () => { setRevoked(true); setStatus("Not saved"); setSource(null); setComments([]); };
 
-  useEffect(() => {
-    fetchDraft().then((d) => { setBlocks(d.blocks); setVersion(d.version); setComments(d.comments); }).catch(() => {});
-  }, []);
+  async function refresh() {
+    const before = latest.current;
+    const d = await fetchDraft();
+    setComments(d.comments);
+    if (state.current.status !== "Saved" || latest.current !== before) return;
+    base.current = d.blocks;
+    state.current.version = d.version;
+    setBlocks(d.blocks);
+    setVersion(d.version);
+  }
+  useEffect(() => { refresh().catch(() => {}); }, []);
 
-  // Autosave one second after typing stops. Only one save runs at a time.
+  // Live connection. It reconnects by itself unless access was removed.
   useEffect(() => {
-    if (status !== "Unsaved") return;
+    if (offline || revoked) return;
+    let socket, timer, stopped = false;
+    const connect = () => {
+      socket = new WebSocket(`ws://${location.host}/api/ws/${doc.id}`);
+      socket.onopen = () => socket.send(token);
+      socket.onmessage = (e) => {
+        const m = JSON.parse(e.data);
+        setOnline(m.online);
+        if (m.version !== state.current.version || m.notes !== state.current.notes) {
+          state.current.notes = m.notes;
+          refresh().catch(() => {});
+        }
+      };
+      socket.onclose = (e) => {
+        setOnline([]);
+        if (e.code === 4003) lose();
+        else if (!stopped) timer = setTimeout(connect, 1000);
+      };
+    };
+    connect();
+    return () => { stopped = true; clearTimeout(timer); socket.close(); };
+  }, [offline, revoked]);
+
+  // Autosave. Only one save runs at a time, and a failed one is retried with the same ID.
+  useEffect(() => {
+    if (offline || revoked || !["Unsaved", "Offline"].includes(status)) return;
     const timer = setTimeout(async () => {
-      const sent = latest.current;
+      const p = (pending.current ||= { save_id: crypto.randomUUID(), base_blocks: base.current, blocks: latest.current });
       setStatus("Saving");
       try {
-        const res = await (await api(url + "/draft", "PUT", { base_version: version, blocks: sent })).json();
+        const res = await (await api(url + "/draft", "PUT", p)).json();
+        pending.current = null;
+        const typed = latest.current !== p.blocks;
+        if (res.conflicts.length) {
+          if (typed) return setStatus("Unsaved");
+          setChoices({});
+          setConflict(res);
+          return setStatus("Conflict");
+        }
+        base.current = typed ? p.blocks : res.blocks;
+        state.current.version = res.version;
         setVersion(res.version);
-        setStatus(latest.current === sent ? "Saved" : "Unsaved");
-        setComments((await fetchDraft()).comments);
-      } catch { setStatus("Not saved"); }
-    }, 1000);
+        if (!typed) setBlocks(res.blocks);
+        setStatus(typed ? "Unsaved" : "Saved");
+      } catch (error) {
+        if ([401, 403, 404].includes(error.status)) lose();
+        else setStatus("Offline");
+      }
+    }, status === "Offline" ? 3000 : 800);
     return () => clearTimeout(timer);
-  }, [blocks, status]);
+  }, [blocks, status, offline, revoked]);
 
   useEffect(() => {
     const warn = (e) => { if (status !== "Saved") e.preventDefault(); };
@@ -46,9 +102,42 @@ export default function Editor({ api, doc, docs, canEdit, onClose }) {
     return () => removeEventListener("beforeunload", warn);
   }, [status]);
 
+  function resolve() {
+    let next = [...conflict.blocks];
+    for (const c of conflict.conflicts) {
+      const choice = choices[c.id];
+      if (c.id === "order") {
+        if (choice === "mine") {
+          const place = new Map(latest.current.map((b, i) => [b.id, i]));
+          next.sort((a, b) => (place.get(a.id) ?? 1e9) - (place.get(b.id) ?? 1e9));
+        }
+        continue;
+      }
+      const at = next.findIndex((b) => b.id === c.id);
+      const chosen = choice === "mine" ? [c.mine] : choice === "theirs" ? [c.theirs]
+        : [c.theirs, c.mine && { ...c.mine, id: crypto.randomUUID().slice(0, 8) }];
+      next.splice(at, 1, ...chosen.filter(Boolean));
+    }
+    base.current = conflict.current;
+    setBlocks(next);
+    setConflict(null);
+    setStatus("Unsaved");
+  }
+
+  if (revoked) {
+    const unsent = (blocks || []).filter((b) => base.current?.find((x) => x.id === b.id)?.text !== b.text);
+    return (
+      <section>
+        <p className="error"><b>Your access was removed. Unsent changes were NOT saved.</b></p>
+        {unsent.map((b) => <pre key={b.id}>{b.text}</pre>)}
+        <button onClick={onClose}>Close</button>
+      </section>
+    );
+  }
+
   if (!blocks) return <p>Opening {doc.name}...</p>;
 
-  const change = (next) => { setBlocks(next); setStatus((s) => (s === "Saved" ? "Unsaved" : s)); };
+  const change = (next) => { setBlocks(next); setStatus((s) => (s !== "Saved" ? s : offline ? "Offline" : "Unsaved")); };
   const update = (id, patch) => change(blocks.map((b) => (b.id === id ? { ...b, ...patch } : b)));
   const move = (i, step) => {
     const next = [...blocks];
@@ -97,12 +186,27 @@ export default function Editor({ api, doc, docs, canEdit, onClose }) {
     <section>
       <h2>{doc.name}</h2>
       <p><b>{status}</b> (version {version})
-        {status === "Not saved" && <button onClick={() => setStatus("Unsaved")}>Retry</button>}
+        <button onClick={() => setOffline(!offline)}>{offline ? "Reconnect" : "Simulate offline"}</button>
+        <span> Online: {offline ? "you are offline" : online.join(", ")} </span>
         <button disabled={status !== "Saved"} onClick={exportWord}>Export Word</button>
         <button disabled={status !== "Saved"} onClick={onClose}>Close</button>
       </p>
+      {conflict && <div className="conflict">
+        <h3>Someone else changed the same thing. Choose what to keep.</h3>
+        {conflict.conflicts.map((c) => (
+          <div key={c.id}>
+            {c.id === "order" ? <p>Paragraphs were moved differently.</p>
+              : <><p>Mine: {c.mine?.text ?? "(deleted)"}</p><p>Theirs: {c.theirs?.text ?? "(deleted)"}</p></>}
+            {(c.id === "order" ? ["mine", "theirs"] : ["mine", "theirs", "both"]).map((v) => (
+              <label key={v}><input type="radio" name={c.id} onChange={() => setChoices({ ...choices, [c.id]: v })} /> Keep {v} </label>
+            ))}
+          </div>
+        ))}
+        <button disabled={Object.keys(choices).length < conflict.conflicts.length} onClick={resolve}>Apply choices</button>
+      </div>}
       <div className="columns">
         <aside>
+          <h3>Original (read only)</h3>
           <select onChange={(e) => showSource(e.target.value)}>
             <option value="">Choose a source to show</option>
             {docs.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
@@ -112,7 +216,7 @@ export default function Editor({ api, doc, docs, canEdit, onClose }) {
         <div>
           {blocks.map((b, i) => (
             <div key={b.id} className="block">
-              {canEdit && <div>
+              {canEdit && !conflict && <div>
                 <select value={b.type} onChange={(e) => update(b.id, { type: e.target.value })}>
                   {Object.entries(TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
@@ -123,7 +227,7 @@ export default function Editor({ api, doc, docs, canEdit, onClose }) {
                 <button onClick={() => add(i)}>+</button>
                 <button onClick={() => change(blocks.filter((x) => x.id !== b.id))}>Delete</button>
               </div>}
-              <textarea className={b.type} readOnly={!canEdit} value={b.text} rows={Math.ceil(b.text.length / 55) || 1}
+              <textarea className={b.type} readOnly={!canEdit || !!conflict} value={b.text} rows={Math.ceil(b.text.length / 55) || 1}
                 onChange={(e) => update(b.id, { text: e.target.value })}
                 onSelect={(e) => (selection.current = { id: b.id, start: e.target.selectionStart, end: e.target.selectionEnd })} />
               {b.text.includes("*") && <div>{format(b.text)}</div>}

@@ -25,7 +25,7 @@ export default function App() {
       const detail = (await res.json().catch(() => ({}))).detail;
       setMessage(typeof detail === "string" ? detail : "Request failed");
       if (res.status === 401 || res.status === 404) { setData(null); setPreview(null); }
-      throw new Error("refused");
+      throw Object.assign(new Error("refused"), { status: res.status });
     }
     return res;
   }
@@ -147,7 +147,7 @@ export default function App() {
           <button onClick={() => location.reload()}>Log out</button>
         </>
       )}
-      {editing && <Editor key={editing.id} api={api} doc={editing} docs={data?.documents || []} canEdit={!!canEdit} onClose={() => setEditing(null)} />}
+      {editing && <Editor key={editing.id} api={api} token={token} doc={editing} docs={data?.documents || []} canEdit={!!canEdit} onClose={() => setEditing(null)} />}
       {data && <>
         <h2>Documents</h2>
         <input placeholder="Search names and text" value={query} onChange={(e) => setQuery(e.target.value)} />

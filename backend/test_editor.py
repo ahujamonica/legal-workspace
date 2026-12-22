@@ -15,14 +15,13 @@ def test_word_round_trip_keeps_structure_and_hindi():
     assert strip(before) == strip(after)
     assert {"bullet", "number", "h2"} <= {b["type"] for b in after}
 
-def test_stale_save_refused_and_deleted_comment_kept():
+def test_deleted_paragraph_keeps_comment():
     h = login(NISHA)
     url = f"/api/documents/{find(h, '01')}"
     blocks = client.get(url + "/draft", headers=h).json()["blocks"]
     client.post(url + "/comments", headers=h, json={"block_id": blocks[-1]["id"], "quote": "", "text": "check"})
-    body = {"base_version": 1, "blocks": blocks[:-1]}
+    body = {"save_id": "s1", "base_blocks": blocks, "blocks": blocks[:-1]}
     assert client.put(url + "/draft", headers=h, json=body).status_code == 200
-    assert client.put(url + "/draft", headers=h, json=body).status_code == 409
     assert client.get(url + "/draft", headers=h).json()["comments"][0]["state"] == "location unresolved"
 
 def test_review_table_conflicts_and_unknown():

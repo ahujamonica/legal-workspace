@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel
 from auth import current_user, get_db, require_access
 from db import cipher
+from merge import merge
 from word import STYLES, export_docx, import_docx
 from workspace import fail, get_item, log, read, require_role, text_of
 
@@ -43,25 +44,34 @@ class Block(BaseModel):
     text: str
 
 class Save(BaseModel):
-    base_version: int
+    save_id: str            # the same ID is sent again on a retry
+    base_blocks: list[Block]  # what the editor started from
     blocks: list[Block]
 
 @router.put("/documents/{doc_id}/draft")
 def save_draft(doc_id: str, body: Save, user=Depends(current_user), db=Depends(get_db)):
     doc = get_item(db, user, "documents", doc_id)
-    require_role(db, user, doc["matter_id"], "partner", "editor")
+    require_role(db, user, doc["matter_id"], "partner", "editor")  # checked on every retry too
     load_draft(db, doc)
-    blocks = [b.model_dump() for b in body.blocks]
-    if len({b["id"] for b in blocks}) != len(blocks) or any(b["type"] not in STYLES for b in blocks):
+    mine = [b.model_dump() for b in body.blocks]
+    if len({b["id"] for b in mine}) != len(mine) or any(b["type"] not in STYLES for b in mine):
         fail("Invalid document")
-    sealed, version = seal(blocks), body.base_version + 1
-    with db:  # draft, saved version and activity are written together or not at all
-        done = db.execute("UPDATE drafts SET version=?, body=? WHERE doc_id=? AND version=?", (version, sealed, doc_id, body.base_version))
-        if done.rowcount != 1:
-            fail("Someone saved a newer version. Copy your text, then reopen.", 409)
-        db.execute("INSERT INTO revisions(doc_id, version, body, user_id) VALUES(?,?,?,?)", (doc_id, version, sealed, user["id"]))
-        log(db, user, doc["matter_id"], f"saved {doc_id[:6]} version {version}")
-    return {"version": version}
+    with db:
+        db.execute("BEGIN IMMEDIATE")  # one writer at a time; all writes succeed or none
+        version, current = load_draft(db, doc)
+        reply = {"version": version, "blocks": current, "current": current, "conflicts": []}
+        if db.execute("SELECT 1 FROM saves WHERE save_id=? AND user_id=? AND doc_id=?", (body.save_id, user["id"], doc_id)).fetchone():
+            return reply  # already saved: do not apply twice
+        merged, conflicts = merge([b.model_dump() for b in body.base_blocks], mine, current)
+        if conflicts:
+            return {**reply, "blocks": merged, "conflicts": conflicts}
+        db.execute("INSERT INTO saves VALUES(?,?,?)", (body.save_id, user["id"], doc_id))
+        if merged != current:
+            version, sealed = version + 1, seal(merged)
+            db.execute("UPDATE drafts SET version=?, body=? WHERE doc_id=?", (version, sealed, doc_id))
+            db.execute("INSERT INTO revisions(doc_id, version, body, user_id) VALUES(?,?,?,?)", (doc_id, version, sealed, user["id"]))
+            log(db, user, doc["matter_id"], f"saved {doc_id[:6]} version {version}")
+    return {"version": version, "blocks": merged, "current": merged, "conflicts": []}
 
 @router.get("/documents/{doc_id}/export")
 def export(doc_id: str, user=Depends(current_user), db=Depends(get_db)):
