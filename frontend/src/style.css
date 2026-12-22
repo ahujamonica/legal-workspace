@@ -1,0 +1,4 @@
+body { font-family: Georgia, serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; color: #1d2733; background: #fff; }
+button, input { font: inherit; padding: .35rem .7rem; margin: .2rem; }
+li { margin: .3rem 0; }
+.error { color: #a3162b; }
