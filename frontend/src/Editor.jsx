@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import AI from "./AI.jsx";
 
 // Turns **bold** and *italic* marks into real formatting.
 const format = (text) => text.split(/(\*\*\*.+?\*\*\*|\*\*.+?\*\*|\*.+?\*)/).map((part, i) => {
@@ -15,6 +16,7 @@ export default function Editor({ api, token, doc, branch, onStatus, docs, canEdi
   const [status, setStatus] = useState("Saved");
   const [source, setSource] = useState(null);
   const [conflict, setConflict] = useState(null);
+  const [asking, setAsking] = useState(null);
   const [choices, setChoices] = useState({});
   const [online, setOnline] = useState([]);
   const [offline, setOffline] = useState(false);
@@ -212,6 +214,7 @@ export default function Editor({ api, token, doc, branch, onStatus, docs, canEdi
         <button disabled={Object.keys(choices).length < conflict.conflicts.length} onClick={resolve}>Apply choices</button>
       </div>}
       {canEdit && <input placeholder="Change note (optional)" onChange={(e) => (changeNote.current = e.target.value)} />}
+      <AI api={api} url={url} query={query} matterUrl={`/matters/${doc.matter_id}`} canEdit={canEdit} asking={asking} onSent={() => setAsking(null)} />
       <div className="columns">
         <aside>
           <h3>Original (read only)</h3>
@@ -240,6 +243,11 @@ export default function Editor({ api, token, doc, branch, onStatus, docs, canEdi
                 onSelect={(e) => (selection.current = { id: b.id, start: e.target.selectionStart, end: e.target.selectionEnd })} />
               {b.text.includes("*") && <div>{format(b.text)}</div>}
               <button disabled={status !== "Saved"} onClick={() => comment(b)}>Comment</button>
+              {canEdit && <button disabled={status !== "Saved"} onClick={() => {
+                const s = selection.current;
+                if (s.id !== b.id || s.start === s.end) return alert("Select some text first");
+                setAsking({ block_id: b.id, start: s.start, end: s.end, selected: b.text.slice(s.start, s.end) });
+              }}>Ask AI</button>}
               {comments.filter((c) => c.block_id === b.id).map(note)}
             </div>
           ))}

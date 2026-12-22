@@ -56,7 +56,7 @@ def matter(matter_id: str, q: str = "", user=Depends(current_user), db=Depends(g
         docs = [d for d in docs if q in d["name"].casefold() or q in text_of(d["name"], read(d)).casefold()]
     return {
         "role": role,
-        "documents": [{k: d[k] for k in ("id", "name", "folder_id")} for d in docs],
+        "documents": [{k: d[k] for k in ("id", "name", "folder_id", "matter_id")} for d in docs],
         "folders": rows("SELECT id, parent_id, name FROM folders WHERE matter_id=? ORDER BY name"),
         "team": rows("SELECT u.id, u.name, m.role FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.matter_id=?"),
         "activity": rows("SELECT a.at, u.name, a.action FROM activity a JOIN users u ON u.id=a.user_id WHERE a.matter_id=? ORDER BY a.rowid DESC LIMIT 8"),
