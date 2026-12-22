@@ -12,7 +12,7 @@ def edit(blocks, i, text):
     return [{**b, "text": text} if j == i else b for j, b in enumerate(blocks)]
 
 def save(h, url, base, blocks, save_id):
-    return client.put(url, headers=h, json={"save_id": save_id, "base_blocks": base, "blocks": blocks})
+    return client.put(url, headers=h, json={"save_id": save_id, "base_ref": "v:1", "blocks": blocks})
 
 def test_different_paragraphs_merge_same_paragraph_conflicts():
     a, n, url, start = open_doc()

@@ -12,8 +12,12 @@ CREATE TABLE memberships(user_id TEXT, matter_id TEXT, role TEXT, PRIMARY KEY(us
 CREATE TABLE sessions(token_hash TEXT PRIMARY KEY, user_id TEXT, expires REAL);
 CREATE TABLE documents(id TEXT PRIMARY KEY, matter_id TEXT, name TEXT, blob TEXT, folder_id TEXT, replaces TEXT);
 CREATE TABLE drafts(doc_id TEXT PRIMARY KEY, version INTEGER, body BLOB);
-CREATE TABLE revisions(doc_id TEXT, version INTEGER, body BLOB, user_id TEXT, at TEXT DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(doc_id, version));
-CREATE TABLE saves(save_id TEXT, user_id TEXT, doc_id TEXT, PRIMARY KEY(save_id, user_id, doc_id));
+CREATE TABLE revisions(doc_id TEXT, version INTEGER, body BLOB, user_id TEXT, at TEXT DEFAULT CURRENT_TIMESTAMP, note TEXT, parents TEXT, PRIMARY KEY(doc_id, version));
+CREATE TABLE branches(id TEXT PRIMARY KEY, doc_id TEXT, name TEXT);
+CREATE TABLE reviews(id INTEGER PRIMARY KEY, doc_id TEXT, source TEXT, target TEXT, state TEXT, choices BLOB, merged TEXT);
+CREATE TABLE approvals(review_id INTEGER, hash TEXT, source_rev TEXT, target_rev TEXT, user_id TEXT, at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE review_notes(review_id INTEGER, body BLOB);
+CREATE TABLE saves(save_id TEXT, user_id TEXT, doc_id TEXT, body BLOB, PRIMARY KEY(save_id, user_id, doc_id));
 CREATE TABLE comments(id INTEGER PRIMARY KEY, doc_id TEXT, block_id TEXT, version INTEGER, body BLOB, user_id TEXT, resolved INTEGER DEFAULT 0);
 CREATE TABLE corrections(matter_id TEXT, field TEXT, value TEXT, user_id TEXT, at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE folders(id TEXT PRIMARY KEY, matter_id TEXT, parent_id TEXT, name TEXT);

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import Editor from "./Editor.jsx";
+import Branches from "./Branches.jsx";
 import Review from "./Review.jsx";
 
 export default function App() {
@@ -147,7 +147,7 @@ export default function App() {
           <button onClick={() => location.reload()}>Log out</button>
         </>
       )}
-      {editing && <Editor key={editing.id} api={api} token={token} doc={editing} docs={data?.documents || []} canEdit={!!canEdit} onClose={() => setEditing(null)} />}
+      {editing && <Branches key={editing.id} api={api} token={token} doc={editing} docs={data?.documents || []} canEdit={!!canEdit} onClose={() => setEditing(null)} />}
       {data && <>
         <h2>Documents</h2>
         <input placeholder="Search names and text" value={query} onChange={(e) => setQuery(e.target.value)} />

@@ -12,25 +12,38 @@ router = APIRouter(prefix="/api")
 seal = lambda value: cipher().encrypt(json.dumps(value).encode())
 unseal = lambda blob: json.loads(cipher().decrypt(blob))
 
-def load_draft(db, doc):
+def doc_key(db, doc, branch):
+    """Drafts, revisions and comments are stored under the document ID (main) or a branch ID."""
+    if not branch:
+        return doc["id"]
+    if not db.execute("SELECT 1 FROM branches WHERE id=? AND doc_id=?", (branch, doc["id"])).fetchone():
+        fail("Branch not found", 404)
+    return branch
+
+def write_version(db, key, version, sealed, user_id, note, parents):
+    db.execute("INSERT OR REPLACE INTO drafts VALUES(?,?,?)", (key, version, sealed))
+    db.execute("INSERT INTO revisions(doc_id, version, body, user_id, note, parents) VALUES(?,?,?,?,?,?)",
+               (key, version, sealed, user_id, note, json.dumps(parents)))
+
+def load_draft(db, doc, key=None):
     if not doc["name"].lower().endswith(".docx"):
         fail("Only Word documents can be edited")
-    row = db.execute("SELECT * FROM drafts WHERE doc_id=?", (doc["id"],)).fetchone()
-    if not row:  # first open: make version 1 from the original
-        body = seal(import_docx(read(doc)))
+    key = key or doc["id"]
+    row = db.execute("SELECT * FROM drafts WHERE doc_id=?", (key,)).fetchone()
+    if not row:  # first open of main: version 1 comes from the original
         with db:
-            db.execute("INSERT OR IGNORE INTO drafts VALUES(?,1,?)", (doc["id"], body))
-            db.execute("INSERT OR IGNORE INTO revisions(doc_id, version, body) VALUES(?,1,?)", (doc["id"], body))
+            write_version(db, doc["id"], 1, seal(import_docx(read(doc))), None, "imported original", [])
         return load_draft(db, doc)
     return row["version"], unseal(row["body"])
 
 @router.get("/documents/{doc_id}/draft")
-def get_draft(doc_id: str, user=Depends(current_user), db=Depends(get_db)):
+def get_draft(doc_id: str, branch: str = "", user=Depends(current_user), db=Depends(get_db)):
     doc = get_item(db, user, "documents", doc_id)
-    version, blocks = load_draft(db, doc)
+    key = doc_key(db, doc, branch)
+    version, blocks = load_draft(db, doc, key)
     by_id = {b["id"]: b for b in blocks}
     comments = []
-    for c in db.execute("SELECT c.*, u.name FROM comments c JOIN users u ON u.id=c.user_id WHERE doc_id=?", (doc_id,)):
+    for c in db.execute("SELECT c.*, u.name FROM comments c JOIN users u ON u.id=c.user_id WHERE doc_id=?", (key,)):
         note, block = unseal(c["body"]), by_id.get(c["block_id"])
         # Attached by paragraph ID, never by position, so it cannot jump to other text.
         state = "location unresolved" if not block else "text changed, check again" if note["quote"] not in block["text"] else "attached"
@@ -45,37 +58,47 @@ class Block(BaseModel):
 
 class Save(BaseModel):
     save_id: str            # the same ID is sent again on a retry
-    base_blocks: list[Block]  # what the editor started from
+    base_ref: str           # "v:3" (saved version) or "s:ID" (my earlier save)
+    note: str = ""
     blocks: list[Block]
 
 @router.put("/documents/{doc_id}/draft")
-def save_draft(doc_id: str, body: Save, user=Depends(current_user), db=Depends(get_db)):
+def save_draft(doc_id: str, body: Save, branch: str = "", user=Depends(current_user), db=Depends(get_db)):
     doc = get_item(db, user, "documents", doc_id)
     require_role(db, user, doc["matter_id"], "partner", "editor")  # checked on every retry too
     load_draft(db, doc)
+    key = doc_key(db, doc, branch)
     mine = [b.model_dump() for b in body.blocks]
     if len({b["id"] for b in mine}) != len(mine) or any(b["type"] not in STYLES for b in mine):
         fail("Invalid document")
     with db:
         db.execute("BEGIN IMMEDIATE")  # one writer at a time; all writes succeed or none
-        version, current = load_draft(db, doc)
+        version, current = load_draft(db, doc, key)
         reply = {"version": version, "blocks": current, "current": current, "conflicts": []}
-        if db.execute("SELECT 1 FROM saves WHERE save_id=? AND user_id=? AND doc_id=?", (body.save_id, user["id"], doc_id)).fetchone():
+        if db.execute("SELECT 1 FROM saves WHERE save_id=? AND user_id=? AND doc_id=?", (body.save_id, user["id"], key)).fetchone():
             return reply  # already saved: do not apply twice
-        merged, conflicts = merge([b.model_dump() for b in body.base_blocks], mine, current)
+        # The starting copy is read from the server, never taken from the browser.
+        kind, ref = body.base_ref.split(":", 1)
+        if kind == "v":
+            base = db.execute("SELECT body FROM revisions WHERE doc_id=? AND version=?", (key, ref)).fetchone()
+        else:
+            base = db.execute("SELECT body FROM saves WHERE save_id=? AND user_id=? AND doc_id=?", (ref, user["id"], key)).fetchone()
+        if not base:
+            fail("Unknown starting version. Reopen the document.", 409)
+        merged, conflicts = merge(unseal(base["body"]), mine, current)
         if conflicts:
             return {**reply, "blocks": merged, "conflicts": conflicts}
-        db.execute("INSERT INTO saves VALUES(?,?,?)", (body.save_id, user["id"], doc_id))
+        db.execute("INSERT INTO saves VALUES(?,?,?,?)", (body.save_id, user["id"], key, seal(mine)))
         if merged != current:
-            version, sealed = version + 1, seal(merged)
-            db.execute("UPDATE drafts SET version=?, body=? WHERE doc_id=?", (version, sealed, doc_id))
-            db.execute("INSERT INTO revisions(doc_id, version, body, user_id) VALUES(?,?,?,?)", (doc_id, version, sealed, user["id"]))
+            version += 1
+            write_version(db, key, version, seal(merged), user["id"], body.note or "autosave", [f"{key}:{version - 1}"])
             log(db, user, doc["matter_id"], f"saved {doc_id[:6]} version {version}")
     return {"version": version, "blocks": merged, "current": merged, "conflicts": []}
 
 @router.get("/documents/{doc_id}/export")
-def export(doc_id: str, user=Depends(current_user), db=Depends(get_db)):
-    version, blocks = load_draft(db, get_item(db, user, "documents", doc_id))
+def export(doc_id: str, branch: str = "", user=Depends(current_user), db=Depends(get_db)):
+    doc = get_item(db, user, "documents", doc_id)
+    version, blocks = load_draft(db, doc, doc_key(db, doc, branch))
     return Response(export_docx(blocks), media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
 
 class Comment(BaseModel):
@@ -84,14 +107,15 @@ class Comment(BaseModel):
     text: str
 
 @router.post("/documents/{doc_id}/comments")
-def add_comment(doc_id: str, body: Comment, user=Depends(current_user), db=Depends(get_db)):
+def add_comment(doc_id: str, body: Comment, branch: str = "", user=Depends(current_user), db=Depends(get_db)):
     doc = get_item(db, user, "documents", doc_id)
-    version, blocks = load_draft(db, doc)
+    key = doc_key(db, doc, branch)
+    version, blocks = load_draft(db, doc, key)
     if not any(b["id"] == body.block_id and body.quote in b["text"] for b in blocks):
         fail("That text is not in the saved paragraph")
     with db:
         db.execute("INSERT INTO comments(doc_id, block_id, version, body, user_id) VALUES(?,?,?,?,?)",
-                   (doc_id, body.block_id, version, seal({"quote": body.quote, "text": body.text}), user["id"]))
+                   (key, body.block_id, version, seal({"quote": body.quote, "text": body.text}), user["id"]))
         log(db, user, doc["matter_id"], f"commented on {doc_id[:6]} version {version}")
     return {"ok": True}
 
@@ -100,7 +124,8 @@ def toggle(comment_id: int, user=Depends(current_user), db=Depends(get_db)):
     row = db.execute("SELECT doc_id FROM comments WHERE id=?", (comment_id,)).fetchone()
     if not row:
         fail("Not found", 404)
-    doc = get_item(db, user, "documents", row["doc_id"])
+    branch = db.execute("SELECT doc_id FROM branches WHERE id=?", (row["doc_id"],)).fetchone()
+    doc = get_item(db, user, "documents", branch["doc_id"] if branch else row["doc_id"])
     with db:
         db.execute("UPDATE comments SET resolved=1-resolved WHERE id=?", (comment_id,))
         log(db, user, doc["matter_id"], f"resolved or reopened a comment on {doc['id'][:6]}")

@@ -8,7 +8,8 @@ router = APIRouter()
 rooms = {}  # doc_id -> {socket: user name}
 
 @router.websocket("/api/ws/{doc_id}")
-async def live(ws: WebSocket, doc_id: str):
+async def live(ws: WebSocket, doc_id: str, branch: str = ""):
+    key = branch or doc_id
     await ws.accept()
     db = connect()
     try:
@@ -21,10 +22,12 @@ async def live(ws: WebSocket, doc_id: str):
             if not user or not doc:
                 raise HTTPException(404)
             require_access(db, user, doc["matter_id"])
-            rooms.setdefault(doc_id, {})[ws] = user["name"]
-            row = db.execute("SELECT version FROM drafts WHERE doc_id=?", (doc_id,)).fetchone()
-            notes = db.execute("SELECT COUNT(*) || '-' || TOTAL(resolved) FROM comments WHERE doc_id=?", (doc_id,)).fetchone()[0]
-            state = {"version": row[0] if row else 1, "notes": notes, "online": sorted(set(rooms[doc_id].values()))}
+            if branch and not db.execute("SELECT 1 FROM branches WHERE id=? AND doc_id=?", (branch, doc_id)).fetchone():
+                raise HTTPException(404)
+            rooms.setdefault(key, {})[ws] = user["name"]
+            row = db.execute("SELECT version FROM drafts WHERE doc_id=?", (key,)).fetchone()
+            notes = db.execute("SELECT COUNT(*) || '-' || TOTAL(resolved) FROM comments WHERE doc_id=?", (key,)).fetchone()[0]
+            state = {"version": row[0] if row else 1, "notes": notes, "online": sorted(set(rooms[key].values()))}
             if state != last:
                 await ws.send_json(state)
                 last = state
@@ -37,5 +40,5 @@ async def live(ws: WebSocket, doc_id: str):
     except WebSocketDisconnect:
         pass
     finally:
-        rooms.get(doc_id, {}).pop(ws, None)
+        rooms.get(key, {}).pop(ws, None)
         db.close()

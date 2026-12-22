@@ -3,12 +3,14 @@ from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel
 from auth import current_user, get_db, hash_password, token_hash
 import editor
+import flow
 import live
 import workspace
 
 app = FastAPI()
 app.include_router(editor.router)
 app.include_router(live.router)
+app.include_router(flow.router)
 app.include_router(workspace.router)
 
 class Login(BaseModel):

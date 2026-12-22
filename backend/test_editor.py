@@ -20,7 +20,7 @@ def test_deleted_paragraph_keeps_comment():
     url = f"/api/documents/{find(h, '01')}"
     blocks = client.get(url + "/draft", headers=h).json()["blocks"]
     client.post(url + "/comments", headers=h, json={"block_id": blocks[-1]["id"], "quote": "", "text": "check"})
-    body = {"save_id": "s1", "base_blocks": blocks, "blocks": blocks[:-1]}
+    body = {"save_id": "s1", "base_ref": "v:1", "blocks": blocks[:-1]}
     assert client.put(url + "/draft", headers=h, json=body).status_code == 200
     assert client.get(url + "/draft", headers=h).json()["comments"][0]["state"] == "location unresolved"
 

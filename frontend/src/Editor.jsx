@@ -8,7 +8,7 @@ const format = (text) => text.split(/(\*\*\*.+?\*\*\*|\*\*.+?\*\*|\*.+?\*)/).map
 });
 const TYPES = { title: "Title", h1: "Heading 1", h2: "Heading 2", p: "Text", bullet: "Bullet", number: "Numbered" };
 
-export default function Editor({ api, token, doc, docs, canEdit, onClose }) {
+export default function Editor({ api, token, doc, branch, onStatus, docs, canEdit, onClose }) {
   const [blocks, setBlocks] = useState(null);
   const [version, setVersion] = useState(0);
   const [comments, setComments] = useState([]);
@@ -20,6 +20,8 @@ export default function Editor({ api, token, doc, docs, canEdit, onClose }) {
   const [offline, setOffline] = useState(false);
   const [revoked, setRevoked] = useState(false);
   const latest = useRef(null);
+  const ref = useRef("");        // where that copy is saved on the server
+  const changeNote = useRef("");
   const base = useRef(null);     // last copy the server and this tab agreed on
   const pending = useRef(null);  // a save sent but not yet confirmed
   const state = useRef({});
@@ -27,7 +29,9 @@ export default function Editor({ api, token, doc, docs, canEdit, onClose }) {
   latest.current = blocks;
   state.current = { ...state.current, status };
   const url = `/documents/${doc.id}`;
-  const fetchDraft = async () => (await api(url + "/draft")).json();
+  const query = `?branch=${branch}`;
+  const fetchDraft = async () => (await api(url + "/draft" + query)).json();
+  useEffect(() => { onStatus(revoked ? "Saved" : status); }, [status, revoked]);
   const lose = () => { setRevoked(true); setStatus("Not saved"); setSource(null); setComments([]); };
 
   async function refresh() {
@@ -36,6 +40,7 @@ export default function Editor({ api, token, doc, docs, canEdit, onClose }) {
     setComments(d.comments);
     if (state.current.status !== "Saved" || latest.current !== before) return;
     base.current = d.blocks;
+    ref.current = "v:" + d.version;
     state.current.version = d.version;
     setBlocks(d.blocks);
     setVersion(d.version);
@@ -47,7 +52,7 @@ export default function Editor({ api, token, doc, docs, canEdit, onClose }) {
     if (offline || revoked) return;
     let socket, timer, stopped = false;
     const connect = () => {
-      socket = new WebSocket(`ws://${location.host}/api/ws/${doc.id}`);
+      socket = new WebSocket(`ws://${location.host}/api/ws/${doc.id}${query}`);
       socket.onopen = () => socket.send(token);
       socket.onmessage = (e) => {
         const m = JSON.parse(e.data);
@@ -71,10 +76,10 @@ export default function Editor({ api, token, doc, docs, canEdit, onClose }) {
   useEffect(() => {
     if (offline || revoked || !["Unsaved", "Offline"].includes(status)) return;
     const timer = setTimeout(async () => {
-      const p = (pending.current ||= { save_id: crypto.randomUUID(), base_blocks: base.current, blocks: latest.current });
+      const p = (pending.current ||= { save_id: crypto.randomUUID(), base_ref: ref.current, note: changeNote.current, blocks: latest.current });
       setStatus("Saving");
       try {
-        const res = await (await api(url + "/draft", "PUT", p)).json();
+        const res = await (await api(url + "/draft" + query, "PUT", p)).json();
         pending.current = null;
         const typed = latest.current !== p.blocks;
         if (res.conflicts.length) {
@@ -84,6 +89,7 @@ export default function Editor({ api, token, doc, docs, canEdit, onClose }) {
           return setStatus("Conflict");
         }
         base.current = typed ? p.blocks : res.blocks;
+        ref.current = typed ? "s:" + p.save_id : "v:" + res.version;
         state.current.version = res.version;
         setVersion(res.version);
         if (!typed) setBlocks(res.blocks);
@@ -119,6 +125,7 @@ export default function Editor({ api, token, doc, docs, canEdit, onClose }) {
       next.splice(at, 1, ...chosen.filter(Boolean));
     }
     base.current = conflict.current;
+    ref.current = "v:" + conflict.version;
     setBlocks(next);
     setConflict(null);
     setStatus("Unsaved");
@@ -157,7 +164,7 @@ export default function Editor({ api, token, doc, docs, canEdit, onClose }) {
     const quote = id === block.id ? block.text.slice(start, end) : "";
     const text = prompt(quote ? `Comment on "${quote}"` : "Comment on this paragraph");
     if (!text) return;
-    await api(url + "/comments", "POST", { block_id: block.id, quote, text });
+    await api(url + "/comments" + query, "POST", { block_id: block.id, quote, text });
     setComments((await fetchDraft()).comments);
   }
   async function toggle(c) {
@@ -166,7 +173,7 @@ export default function Editor({ api, token, doc, docs, canEdit, onClose }) {
   }
   async function exportWord() {
     const link = document.createElement("a");
-    link.href = URL.createObjectURL(await (await api(url + "/export")).blob());
+    link.href = URL.createObjectURL(await (await api(url + "/export" + query)).blob());
     link.download = "draft-" + doc.name;
     link.click();
   }
@@ -204,6 +211,7 @@ export default function Editor({ api, token, doc, docs, canEdit, onClose }) {
         ))}
         <button disabled={Object.keys(choices).length < conflict.conflicts.length} onClick={resolve}>Apply choices</button>
       </div>}
+      {canEdit && <input placeholder="Change note (optional)" onChange={(e) => (changeNote.current = e.target.value)} />}
       <div className="columns">
         <aside>
           <h3>Original (read only)</h3>

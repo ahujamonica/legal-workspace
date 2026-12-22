@@ -31,6 +31,9 @@ Live editing: presence, offline retry, paragraph-level merge with conflicts, saf
 Timing: run `python measure.py` in backend with the server running.
 
 ## Still not done
-Branches, approval, merge, AI suggestions.
+AI suggestions, screens for new firms, clients and cases.
+
+Done in Part 5: branches, history, restore, review states, partner approval, atomic merge.
+Crash demo: start the server with CRASH_MERGE=1, then merge.
 
 AI help: code written with Claude.

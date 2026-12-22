@@ -21,7 +21,7 @@ with connect(f"ws://127.0.0.1:8000/api/ws/{doc}") as ws:
     blocks = [dict(b) for b in start["blocks"]]
     blocks[0]["text"] += " ."
     began = time.perf_counter()
-    httpx.put(url, headers=arjun, json={"save_id": str(uuid.uuid4()), "base_blocks": start["blocks"], "blocks": blocks})
+    httpx.put(url, headers=arjun, json={"save_id": str(uuid.uuid4()), "base_ref": f"v:{start['version']}", "blocks": blocks})
     while json.loads(ws.recv())["version"] == start["version"]:
         pass
     print(f"Save to other user: {(time.perf_counter() - began) * 1000:.0f} ms (autosave adds 800 ms of waiting after typing stops)")
