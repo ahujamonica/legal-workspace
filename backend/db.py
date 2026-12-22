@@ -10,7 +10,9 @@ CREATE TABLE users(id TEXT PRIMARY KEY, firm_id TEXT, name TEXT, email TEXT UNIQ
 CREATE TABLE matters(id TEXT PRIMARY KEY, firm_id TEXT, name TEXT);
 CREATE TABLE memberships(user_id TEXT, matter_id TEXT, role TEXT, PRIMARY KEY(user_id, matter_id));
 CREATE TABLE sessions(token_hash TEXT PRIMARY KEY, user_id TEXT, expires REAL);
-CREATE TABLE documents(id TEXT PRIMARY KEY, matter_id TEXT, name TEXT, blob TEXT);
+CREATE TABLE documents(id TEXT PRIMARY KEY, matter_id TEXT, name TEXT, blob TEXT, folder_id TEXT);
+CREATE TABLE folders(id TEXT PRIMARY KEY, matter_id TEXT, parent_id TEXT, name TEXT);
+CREATE TABLE invitations(token_hash TEXT PRIMARY KEY, matter_id TEXT, email TEXT, role TEXT, expires REAL, used INTEGER DEFAULT 0);
 CREATE TABLE activity(at TEXT DEFAULT CURRENT_TIMESTAMP, user_id TEXT, matter_id TEXT, action TEXT);
 """
 

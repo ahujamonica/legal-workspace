@@ -2,3 +2,4 @@ body { font-family: Georgia, serif; max-width: 46rem; margin: 2rem auto; padding
 button, input { font: inherit; padding: .35rem .7rem; margin: .2rem; }
 li { margin: .3rem 0; }
 .error { color: #a3162b; }
+pre { white-space: pre-wrap; }

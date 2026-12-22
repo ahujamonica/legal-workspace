@@ -21,10 +21,11 @@ Logins (password `Demo@1234`): maya@mehtarao.example, arjun@mehtarao.example,
 nisha@mehtarao.example, kabir@reviewer.example, leena@iyermenon.example
 
 ## Done
-Login, firm and case permission checks, member removal, encrypted originals, download.
+Login, permissions, invitations (single use, expiry), roles, removal, encrypted upload and
+download, folders, rename, move, search inside files, preview, activity.
+Open tabs refresh every 3 seconds. DOCX preview is plain text.
 
 ## Not done yet
-Invitations, upload, folders, move/rename, preview, content search, role changes,
-live permission updates, editor, live editing, versions and merge, AI suggestions.
+Editor, comments, review table, live editing, versions and merge, AI suggestions.
 
-AI help: initial code written with Claude.
+AI help: code written with Claude.
