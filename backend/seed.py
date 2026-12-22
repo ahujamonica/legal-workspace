@@ -28,7 +28,7 @@ def seed():
             path = SAMPLE / s["files"][0]["path"]
             doc_id = uuid.uuid4().hex
             (DATA / doc_id).write_bytes(cipher().encrypt(path.read_bytes()))
-            db.execute("INSERT INTO documents VALUES(?,?,?,?,NULL)", (doc_id, s["matter_id"], path.name, doc_id))
+            db.execute("INSERT INTO documents VALUES(?,?,?,?,NULL,NULL)", (doc_id, s["matter_id"], path.name, doc_id))
     db.close()
 
 if __name__ == "__main__":

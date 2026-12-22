@@ -63,9 +63,11 @@ def matter(matter_id: str, q: str = "", user=Depends(current_user), db=Depends(g
     }
 
 @router.post("/matters/{matter_id}/upload")
-def upload(matter_id: str, file: UploadFile, folder_id: str = "", user=Depends(current_user), db=Depends(get_db)):
+def upload(matter_id: str, file: UploadFile, folder_id: str = "", user=Depends(current_user), db=Depends(get_db), replaces: str = ""):
     require_role(db, user, matter_id, "partner", "editor")
     check_folder(db, matter_id, folder_id)
+    if replaces and get_item(db, user, "documents", replaces)["matter_id"] != matter_id:
+        fail("Not found", 404)
     name, data = clean(file.filename), file.file.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         fail("File is larger than 5 MB")
@@ -83,7 +85,7 @@ def upload(matter_id: str, file: UploadFile, folder_id: str = "", user=Depends(c
     doc_id = uuid.uuid4().hex
     (DATA / doc_id).write_bytes(cipher().encrypt(data))
     with db:
-        db.execute("INSERT INTO documents VALUES(?,?,?,?,?)", (doc_id, matter_id, name, doc_id, folder_id or None))
+        db.execute("INSERT INTO documents VALUES(?,?,?,?,?,?)", (doc_id, matter_id, name, doc_id, folder_id or None, replaces or None))
         log(db, user, matter_id, f"uploaded document {doc_id[:6]}")
     return {"id": doc_id}
 

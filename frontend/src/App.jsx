@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import Editor from "./Editor.jsx";
+import Review from "./Review.jsx";
 
 export default function App() {
   // The token stays in memory, so each browser tab can be a different user.
@@ -9,6 +11,7 @@ export default function App() {
   const [query, setQuery] = useState("");
   const [preview, setPreview] = useState(null);
   const [message, setMessage] = useState("");
+  const [editing, setEditing] = useState(null);
   const invite = new URLSearchParams(location.hash.slice(1)).get("invite");
 
   async function api(path, method = "GET", body, auth = token) {
@@ -64,6 +67,10 @@ export default function App() {
     const blob = await (await api(`/documents/${doc.id}/download`)).blob();
     setPreview({ name: doc.name, url: URL.createObjectURL(blob) });
   }
+  async function openSource(v) {
+    await open({ id: v.doc_id, name: v.doc });
+    setPreview((p) => p && { ...p, quote: v.sentence });
+  }
   async function download(doc) {
     const blob = await (await api(`/documents/${doc.id}/download`)).blob();
     const link = document.createElement("a");
@@ -108,6 +115,13 @@ export default function App() {
           {d.name}
           <button onClick={() => open(d)}>Preview</button>
           <button onClick={() => download(d)}>Download</button>
+          {d.name.toLowerCase().endsWith(".docx") && <button disabled={!!editing} onClick={() => setEditing(d)}>{canEdit ? "Edit" : "Review"}</button>}
+          {canEdit && <label> Newer version <input type="file" accept=".pdf,.docx" onChange={(e) => {
+            const form = new FormData();
+            form.append("file", e.target.files[0]);
+            e.target.value = "";
+            act(`/matters/${caseId}/upload?replaces=${d.id}`, "POST", form);
+          }} /></label>}
           {canEdit && <>
             <button onClick={() => rename("documents", d)}>Rename</button>
             {picker(d.folder_id, (v) => act(`/documents/${d.id}`, "PATCH", { parent_id: v }))}
@@ -129,10 +143,11 @@ export default function App() {
         </form>
       ) : (
         <>
-          {matters.map((m) => <button key={m.id} onClick={() => { setCaseId(m.id); setData(null); setPreview(null); setQuery(""); setMessage(""); }}>{m.name}</button>)}
+          {matters.map((m) => <button key={m.id} onClick={() => { setCaseId(m.id); setData(null); setPreview(null); setEditing(null); setQuery(""); setMessage(""); }}>{m.name}</button>)}
           <button onClick={() => location.reload()}>Log out</button>
         </>
       )}
+      {editing && <Editor key={editing.id} api={api} doc={editing} docs={data?.documents || []} canEdit={!!canEdit} onClose={() => setEditing(null)} />}
       {data && <>
         <h2>Documents</h2>
         <input placeholder="Search names and text" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -148,8 +163,10 @@ export default function App() {
         {tree(null)}
         {preview && <section>
           <h2>{preview.name} <button onClick={() => setPreview(null)}>Close</button></h2>
+          {preview.quote && <p><mark>{preview.quote}</mark></p>}
           {preview.url ? <iframe title="preview" src={preview.url} width="100%" height="500" /> : <pre>{preview.text}</pre>}
         </section>}
+        <Review key={caseId} api={api} caseId={caseId} canEdit={canEdit} onOpen={openSource} />
         <h2>Team</h2>
         <ul>{data.team.map((u) => (
           <li key={u.id}>{u.name}, {u.role.replace("_", " ")}

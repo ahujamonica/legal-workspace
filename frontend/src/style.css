@@ -3,3 +3,10 @@ button, input { font: inherit; padding: .35rem .7rem; margin: .2rem; }
 li { margin: .3rem 0; }
 .error { color: #a3162b; }
 pre { white-space: pre-wrap; }
+body { max-width: 72rem; }
+.columns { display: grid; grid-template-columns: 1fr 1.4fr; gap: 1rem; }
+.block { border-top: 1px solid #ddd; padding: .4rem 0; }
+textarea { width: 100%; box-sizing: border-box; font: inherit; }
+textarea.title, textarea.h1 { font-size: 1.4rem; font-weight: bold; }
+textarea.h2 { font-weight: bold; }
+th, td { text-align: left; vertical-align: top; border: 1px solid #ddd; padding: .5rem; }

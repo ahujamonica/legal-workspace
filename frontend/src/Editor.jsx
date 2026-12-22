@@ -1,0 +1,140 @@
+import { useEffect, useRef, useState } from "react";
+
+// Turns **bold** and *italic* marks into real formatting.
+const format = (text) => text.split(/(\*\*\*.+?\*\*\*|\*\*.+?\*\*|\*.+?\*)/).map((part, i) => {
+  const stars = part.length - part.replace(/^\*+/, "").length;
+  const core = stars ? part.slice(stars, -stars) : part;
+  return stars === 3 ? <b key={i}><i>{core}</i></b> : stars === 2 ? <b key={i}>{core}</b> : stars === 1 ? <i key={i}>{core}</i> : core;
+});
+const TYPES = { title: "Title", h1: "Heading 1", h2: "Heading 2", p: "Text", bullet: "Bullet", number: "Numbered" };
+
+export default function Editor({ api, doc, docs, canEdit, onClose }) {
+  const [blocks, setBlocks] = useState(null);
+  const [version, setVersion] = useState(0);
+  const [comments, setComments] = useState([]);
+  const [status, setStatus] = useState("Saved");
+  const [source, setSource] = useState(null);
+  const latest = useRef(null);
+  const selection = useRef({});
+  latest.current = blocks;
+  const url = `/documents/${doc.id}`;
+  const fetchDraft = async () => (await api(url + "/draft")).json();
+
+  useEffect(() => {
+    fetchDraft().then((d) => { setBlocks(d.blocks); setVersion(d.version); setComments(d.comments); }).catch(() => {});
+  }, []);
+
+  // Autosave one second after typing stops. Only one save runs at a time.
+  useEffect(() => {
+    if (status !== "Unsaved") return;
+    const timer = setTimeout(async () => {
+      const sent = latest.current;
+      setStatus("Saving");
+      try {
+        const res = await (await api(url + "/draft", "PUT", { base_version: version, blocks: sent })).json();
+        setVersion(res.version);
+        setStatus(latest.current === sent ? "Saved" : "Unsaved");
+        setComments((await fetchDraft()).comments);
+      } catch { setStatus("Not saved"); }
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [blocks, status]);
+
+  useEffect(() => {
+    const warn = (e) => { if (status !== "Saved") e.preventDefault(); };
+    addEventListener("beforeunload", warn);
+    return () => removeEventListener("beforeunload", warn);
+  }, [status]);
+
+  if (!blocks) return <p>Opening {doc.name}...</p>;
+
+  const change = (next) => { setBlocks(next); setStatus((s) => (s === "Saved" ? "Unsaved" : s)); };
+  const update = (id, patch) => change(blocks.map((b) => (b.id === id ? { ...b, ...patch } : b)));
+  const move = (i, step) => {
+    const next = [...blocks];
+    const [block] = next.splice(i, 1);
+    next.splice(i + step, 0, block);
+    change(next);
+  };
+  const add = (i) => change([...blocks.slice(0, i + 1), { id: crypto.randomUUID().slice(0, 8), type: "p", text: "" }, ...blocks.slice(i + 1)]);
+  function mark(block, stars) {
+    const { id, start, end } = selection.current;
+    if (id !== block.id || start === end) return alert("Select some text first");
+    const t = block.text;
+    update(block.id, { text: t.slice(0, start) + stars + t.slice(start, end) + stars + t.slice(end) });
+  }
+  async function comment(block) {
+    const { id, start, end } = selection.current;
+    const quote = id === block.id ? block.text.slice(start, end) : "";
+    const text = prompt(quote ? `Comment on "${quote}"` : "Comment on this paragraph");
+    if (!text) return;
+    await api(url + "/comments", "POST", { block_id: block.id, quote, text });
+    setComments((await fetchDraft()).comments);
+  }
+  async function toggle(c) {
+    await api(`/comments/${c.id}/toggle`, "POST");
+    setComments((await fetchDraft()).comments);
+  }
+  async function exportWord() {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(await (await api(url + "/export")).blob());
+    link.download = "draft-" + doc.name;
+    link.click();
+  }
+  async function showSource(id) {
+    const d = docs.find((x) => x.id === id);
+    setSource(d ? { id, ...(await (await api(`/documents/${id}/preview`)).json()) } : null);
+  }
+  const note = (c) => (
+    <blockquote key={c.id}>
+      <b>{c.by}</b>: {c.text} {c.quote && <i>(on "{c.quote}")</i>}
+      <br /><small>version {c.version}, {c.state}, {c.resolved ? "resolved" : "open"}</small>
+      <button onClick={() => toggle(c)}>{c.resolved ? "Reopen" : "Resolve"}</button>
+    </blockquote>
+  );
+
+  return (
+    <section>
+      <h2>{doc.name}</h2>
+      <p><b>{status}</b> (version {version})
+        {status === "Not saved" && <button onClick={() => setStatus("Unsaved")}>Retry</button>}
+        <button disabled={status !== "Saved"} onClick={exportWord}>Export Word</button>
+        <button disabled={status !== "Saved"} onClick={onClose}>Close</button>
+      </p>
+      <div className="columns">
+        <aside>
+          <select onChange={(e) => showSource(e.target.value)}>
+            <option value="">Choose a source to show</option>
+            {docs.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
+          {source && <pre>{source.text}</pre>}
+        </aside>
+        <div>
+          {blocks.map((b, i) => (
+            <div key={b.id} className="block">
+              {canEdit && <div>
+                <select value={b.type} onChange={(e) => update(b.id, { type: e.target.value })}>
+                  {Object.entries(TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+                <button onClick={() => mark(b, "**")}>B</button>
+                <button onClick={() => mark(b, "*")}>I</button>
+                <button disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
+                <button disabled={i === blocks.length - 1} onClick={() => move(i, 1)}>↓</button>
+                <button onClick={() => add(i)}>+</button>
+                <button onClick={() => change(blocks.filter((x) => x.id !== b.id))}>Delete</button>
+              </div>}
+              <textarea className={b.type} readOnly={!canEdit} value={b.text} rows={Math.ceil(b.text.length / 55) || 1}
+                onChange={(e) => update(b.id, { text: e.target.value })}
+                onSelect={(e) => (selection.current = { id: b.id, start: e.target.selectionStart, end: e.target.selectionEnd })} />
+              {b.text.includes("*") && <div>{format(b.text)}</div>}
+              <button disabled={status !== "Saved"} onClick={() => comment(b)}>Comment</button>
+              {comments.filter((c) => c.block_id === b.id).map(note)}
+            </div>
+          ))}
+          {comments.some((c) => !blocks.some((b) => b.id === c.block_id)) && <h3>Comments with unresolved location</h3>}
+          {comments.filter((c) => !blocks.some((b) => b.id === c.block_id)).map(note)}
+        </div>
+      </div>
+    </section>
+  );
+}

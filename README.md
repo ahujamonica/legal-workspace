@@ -24,8 +24,10 @@ nisha@mehtarao.example, kabir@reviewer.example, leena@iyermenon.example
 Login, permissions, invitations (single use, expiry), roles, removal, encrypted upload and
 download, folders, rename, move, search inside files, preview, activity.
 Open tabs refresh every 3 seconds. DOCX preview is plain text.
+Editor with autosave, Word import/export, comments, review table, newer source versions.
+Bold and italic are typed as **marks**. Word tables, images and fonts are not kept.
 
 ## Not done yet
-Editor, comments, review table, live editing, versions and merge, AI suggestions.
+Live editing, versions and merge, AI suggestions.
 
 AI help: code written with Claude.

@@ -10,7 +10,11 @@ CREATE TABLE users(id TEXT PRIMARY KEY, firm_id TEXT, name TEXT, email TEXT UNIQ
 CREATE TABLE matters(id TEXT PRIMARY KEY, firm_id TEXT, name TEXT);
 CREATE TABLE memberships(user_id TEXT, matter_id TEXT, role TEXT, PRIMARY KEY(user_id, matter_id));
 CREATE TABLE sessions(token_hash TEXT PRIMARY KEY, user_id TEXT, expires REAL);
-CREATE TABLE documents(id TEXT PRIMARY KEY, matter_id TEXT, name TEXT, blob TEXT, folder_id TEXT);
+CREATE TABLE documents(id TEXT PRIMARY KEY, matter_id TEXT, name TEXT, blob TEXT, folder_id TEXT, replaces TEXT);
+CREATE TABLE drafts(doc_id TEXT PRIMARY KEY, version INTEGER, body BLOB);
+CREATE TABLE revisions(doc_id TEXT, version INTEGER, body BLOB, user_id TEXT, at TEXT DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(doc_id, version));
+CREATE TABLE comments(id INTEGER PRIMARY KEY, doc_id TEXT, block_id TEXT, version INTEGER, body BLOB, user_id TEXT, resolved INTEGER DEFAULT 0);
+CREATE TABLE corrections(matter_id TEXT, field TEXT, value TEXT, user_id TEXT, at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE folders(id TEXT PRIMARY KEY, matter_id TEXT, parent_id TEXT, name TEXT);
 CREATE TABLE invitations(token_hash TEXT PRIMARY KEY, matter_id TEXT, email TEXT, role TEXT, expires REAL, used INTEGER DEFAULT 0);
 CREATE TABLE activity(at TEXT DEFAULT CURRENT_TIMESTAMP, user_id TEXT, matter_id TEXT, action TEXT);
