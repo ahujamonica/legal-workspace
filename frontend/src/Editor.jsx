@@ -194,7 +194,7 @@ export default function Editor({ api, token, doc, branch, onStatus, docs, canEdi
   return (
     <section>
       <h2>{doc.name}</h2>
-      <p><b>{status}</b> (version {version})
+      <p><span className={"stamp " + status.split(" ")[0]}>{status}</span> Version {version}
         <button onClick={() => setOffline(!offline)}>{offline ? "Reconnect" : "Simulate offline"}</button>
         <span> Online: {offline ? "you are offline" : online.join(", ")} </span>
         <button disabled={status !== "Saved"} onClick={exportWord}>Export Word</button>
@@ -226,8 +226,8 @@ export default function Editor({ api, token, doc, branch, onStatus, docs, canEdi
         </aside>
         <div>
           {blocks.map((b, i) => (
-            <div key={b.id} className="block">
-              {canEdit && !conflict && <div>
+            <div key={b.id} className="block para">
+              {canEdit && !conflict && <div className="tools">
                 <select value={b.type} onChange={(e) => update(b.id, { type: e.target.value })}>
                   {Object.entries(TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>

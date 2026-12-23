@@ -4,6 +4,7 @@ from pydantic import BaseModel
 from auth import current_user, get_db, hash_password, token_hash
 import ai
 import editor
+import firms
 import flow
 import live
 import workspace
@@ -13,6 +14,7 @@ app.include_router(editor.router)
 app.include_router(live.router)
 app.include_router(flow.router)
 app.include_router(ai.router)
+app.include_router(firms.router)
 app.include_router(workspace.router)
 
 class Login(BaseModel):
@@ -32,7 +34,7 @@ def login(body: Login, db=Depends(get_db)):
 @app.get("/api/matters")
 def matters(user=Depends(current_user), db=Depends(get_db)):
     rows = db.execute(
-        "SELECT c.id, c.name, m.role FROM memberships m JOIN matters c ON c.id=m.matter_id "
+        "SELECT c.id, c.name, m.role, k.name AS client FROM memberships m JOIN matters c ON c.id=m.matter_id JOIN clients k ON k.id=c.client_id "
         "WHERE m.user_id=? AND c.firm_id=?", (user["id"], user["firm_id"]))
     return [dict(r) for r in rows]
 

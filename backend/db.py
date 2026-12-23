@@ -7,7 +7,9 @@ DATA = Path(os.getenv("DATA_DIR", Path(__file__).parent / "data"))
 
 SCHEMA = """
 CREATE TABLE users(id TEXT PRIMARY KEY, firm_id TEXT, name TEXT, email TEXT UNIQUE, salt BLOB, pw BLOB);
-CREATE TABLE matters(id TEXT PRIMARY KEY, firm_id TEXT, name TEXT);
+CREATE TABLE matters(id TEXT PRIMARY KEY, firm_id TEXT, name TEXT, client_id TEXT);
+CREATE TABLE firms(id TEXT PRIMARY KEY, name TEXT);
+CREATE TABLE clients(id TEXT PRIMARY KEY, firm_id TEXT, name TEXT);
 CREATE TABLE memberships(user_id TEXT, matter_id TEXT, role TEXT, PRIMARY KEY(user_id, matter_id));
 CREATE TABLE sessions(token_hash TEXT PRIMARY KEY, user_id TEXT, expires REAL);
 CREATE TABLE documents(id TEXT PRIMARY KEY, matter_id TEXT, name TEXT, blob TEXT, folder_id TEXT, replaces TEXT);

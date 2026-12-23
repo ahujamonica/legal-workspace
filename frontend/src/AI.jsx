@@ -51,7 +51,7 @@ export default function AI({ api, url, query, matterUrl, canEdit, asking, onSent
         const busy = r.status === "queued" || r.status === "running";
         return (
           <div key={r.id} className="block">
-            <b>Request {r.id}</b>, attempt {r.attempt}, input version {r.version}: <b>{r.status}</b> {r.outcome && `(${r.outcome})`} {busy && <progress />}
+            <b>Request {r.id}</b>, attempt {r.attempt}, input version {r.version}: <span className="stamp">{r.status}</span> {r.outcome && `(${r.outcome})`} {busy && <progress />}
             <p>Old: {r.selection}</p>
             {r.proposal && <p>Proposed: {r.proposal}</p>}
             <small>Sources: selected paragraph{r.sources.map((s) => `; ${s.text} (${s.source})`)}</small>

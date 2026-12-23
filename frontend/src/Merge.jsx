@@ -26,7 +26,7 @@ export default function Merge({ api, review, label, onDone }) {
   const p = data?.preview;
   return (
     <div className="block">
-      <b>Review {review.id}: {label}</b> ({data?.state || review.state}) <button onClick={load}>Open / refresh</button>
+      <b>Review {review.id}: {label}</b> <span className="stamp">{data?.state || review.state}</span> <button onClick={load}>Open / refresh</button>
       {data && <>
         {p && <>
           <p><small>Shared starting version: v{p.start.split(":")[1]}. Source v{p.source_rev.split(":")[1]}, target v{p.target_rev.split(":")[1]}.</small></p>

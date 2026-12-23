@@ -1,40 +1,39 @@
-# Legal Workspace (in progress)
+# Casefile
+A local prototype where legal teams keep cases private, edit agreements together and merge only approved drafts.
 
-Needs Python 3.10+ and Node 18+.
-
-## Run
-Terminal 1:
+## Setup (Windows, macOS or Linux; Python 3.10+, Node 18+)
     cd backend
     python -m venv .venv
-    source .venv/bin/activate        # Windows: .venv\Scripts\activate
-    pip install -r requirements.txt
-    python seed.py                   # also resets everything
-    uvicorn main:app --reload
-Terminal 2:
-    cd frontend
-    npm install
-    npm run dev                      # open http://localhost:5173
+    .venv\Scripts\Activate.ps1          # macOS/Linux: source .venv/bin/activate
+    python -m pip install -r requirements.txt
+    python seed.py                      # creates or resets the database (stop the server first)
+    python -m uvicorn main:app
+Second terminal: `cd frontend`, `npm install`, `npm run dev`, then open http://localhost:5173
+No environment variables, API keys or database server are needed.
+Optional: `AI_DELAY` (seconds, default 1.5), `DATA_DIR`, `CRASH_MERGE=1` (stops the server during a merge).
 
-Tests: `cd backend && pytest`
+## Demo accounts (password `Demo@1234`)
+maya@mehtarao.example, arjun@mehtarao.example, nisha@mehtarao.example, kabir@reviewer.example, leena@iyermenon.example
 
-Logins (password `Demo@1234`): maya@mehtarao.example, arjun@mehtarao.example,
-nisha@mehtarao.example, kabir@reviewer.example, leena@iyermenon.example
+## Checks
+`cd backend` then `python -m pytest`. Timing: with the server running, `python measure.py`, then reseed.
+One edit reached a second user in: ____ ms (autosave also waits 800 ms after typing stops).
 
-## Done
-Login, permissions, invitations (single use, expiry), roles, removal, encrypted upload and
-download, folders, rename, move, search inside files, preview, activity.
-Open tabs refresh every 3 seconds. DOCX preview is plain text.
-Editor with autosave, Word import/export, comments, review table, newer source versions.
-Bold and italic are typed as **marks**. Word tables, images and fonts are not kept.
+## Design choices
+- SQLite: one file, with transactions so a merge is saved completely or not at all.
+- Permission is read from the database on each request. Outsiders get "Not found".
+- Paragraphs have permanent IDs. A three-way merge by ID is used for live editing and branches (simpler to explain than a CRDT).
+- Saved versions are never edited. Approval is tied to a fingerprint of the previewed content.
+- AI is demo mode only: prepared replies, real state and safety checks.
 
-Live editing: presence, offline retry, paragraph-level merge with conflicts, safe retries.
-Timing: run `python measure.py` in backend with the server running.
+## Limitations
+- Bold and italic show as **marks** while typing. Word tables, images and fonts are not kept. Word preview is plain text.
+- The review table uses text patterns and can miss other wording.
+- Restarting the server keeps saved work, but unsent text lives only in the open tab. Refreshing signs you out.
+- The encryption key is stored on the same computer. Removing access cannot erase files already downloaded.
+- Firm registration has no email verification. Invite links are copied by hand. Not load tested.
+- Some actions use simple browser pop-ups.
 
-## Still not done
-Screens for new firms, clients and cases.
-
-Done in Part 5: branches, history, restore, review states, partner approval, atomic merge.
-Crash demo: start the server with CRASH_MERGE=1, then merge.
-AI rewrite (demo mode): states, cancel, retry, feedback, accept, reject, undo, case instructions.
-
-AI help: code written with Claude.
+## Libraries and AI help
+FastAPI, Uvicorn, cryptography, python-docx, pdfplumber, python-multipart, websockets, pytest, httpx, React, Vite.
+I used an AI assistant to understand difficult concepts, to plan, and to implement the project, including writing code.

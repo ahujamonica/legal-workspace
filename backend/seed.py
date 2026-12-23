@@ -18,8 +18,12 @@ def seed():
             salt = secrets.token_bytes(16)
             db.execute("INSERT INTO users VALUES(?,?,?,?,?,?)",
                        (u["id"], u["firm_id"], u["name"], u["email"], salt, hash_password(PASSWORD, salt)))
+        for f in seed_data["firms"]:
+            db.execute("INSERT INTO firms VALUES(?,?)", (f["id"], f["name"]))
+        for c in seed_data["clients"]:
+            db.execute("INSERT INTO clients VALUES(?,?,?)", (c["id"], c["firm_id"], c["name"]))
         for m in seed_data["matters"]:
-            db.execute("INSERT INTO matters VALUES(?,?,?)", (m["id"], m["firm_id"], m["name"]))
+            db.execute("INSERT INTO matters VALUES(?,?,?,?)", (m["id"], m["firm_id"], m["name"], m["client_id"]))
         for m in seed_data["matter_memberships"]:
             db.execute("INSERT INTO memberships VALUES(?,?,?)", (m["user_id"], m["matter_id"], m["role"]))
         for s in manifest["logical_source_revisions"]:
