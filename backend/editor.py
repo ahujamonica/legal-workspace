@@ -25,6 +25,12 @@ def write_version(db, key, version, sealed, user_id, note, parents):
     db.execute("INSERT INTO revisions(doc_id, version, body, user_id, note, parents) VALUES(?,?,?,?,?,?)",
                (key, version, sealed, user_id, note, json.dumps(parents)))
 
+def create_first_version(db, doc):
+    """Safe to call twice: two requests can open a new document at the same moment."""
+    body = seal(import_docx(read(doc)))
+    db.execute("INSERT OR IGNORE INTO drafts VALUES(?,1,?)", (doc["id"], body))
+    db.execute("INSERT OR IGNORE INTO revisions(doc_id, version, body, note, parents) VALUES(?,1,?,'imported original','[]')", (doc["id"], body))
+
 def load_draft(db, doc, key=None):
     if not doc["name"].lower().endswith(".docx"):
         fail("Only Word documents can be edited")
@@ -32,7 +38,7 @@ def load_draft(db, doc, key=None):
     row = db.execute("SELECT * FROM drafts WHERE doc_id=?", (key,)).fetchone()
     if not row:  # first open of main: version 1 comes from the original
         with db:
-            write_version(db, doc["id"], 1, seal(import_docx(read(doc))), None, "imported original", [])
+            create_first_version(db, doc)
         return load_draft(db, doc)
     return row["version"], unseal(row["body"])
 

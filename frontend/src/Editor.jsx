@@ -194,7 +194,7 @@ export default function Editor({ api, token, doc, branch, onStatus, docs, canEdi
   return (
     <section>
       <h2>{doc.name}</h2>
-      <p><span className={"stamp " + status.split(" ")[0]}>{status}</span> Version {version}
+      <p className="editor-bar"><span className={"stamp " + status.split(" ")[0]}>{status}</span> Version {version}
         <button onClick={() => setOffline(!offline)}>{offline ? "Reconnect" : "Simulate offline"}</button>
         <span> Online: {offline ? "you are offline" : online.join(", ")} </span>
         <button disabled={status !== "Saved"} onClick={exportWord}>Export Word</button>
@@ -215,7 +215,7 @@ export default function Editor({ api, token, doc, branch, onStatus, docs, canEdi
       </div>}
       {canEdit && <input placeholder="Change note (optional)" onChange={(e) => (changeNote.current = e.target.value)} />}
       <AI api={api} url={url} query={query} matterUrl={`/matters/${doc.matter_id}`} canEdit={canEdit} asking={asking} onSent={() => setAsking(null)} />
-      <div className="columns">
+      <div className="columns editor">
         <aside>
           <h3>Original (read only)</h3>
           <select onChange={(e) => showSource(e.target.value)}>

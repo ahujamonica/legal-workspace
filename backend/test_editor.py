@@ -32,3 +32,16 @@ def test_review_table_conflicts_and_unknown():
     assert status["Effective date"].startswith("Different")
     assert status["Liability cap"].startswith("Different")
     assert status["Notice period"] == "Unknown"
+
+def test_first_version_can_be_created_twice():
+    from db import connect
+    from editor import create_first_version
+    h = login(NISHA)
+    doc_id = find(h, "01")
+    db = connect()
+    doc = db.execute("SELECT * FROM documents WHERE id=?", (doc_id,)).fetchone()
+    with db:
+        create_first_version(db, doc)
+        create_first_version(db, doc)
+    assert db.execute("SELECT COUNT(*) FROM revisions WHERE doc_id=?", (doc_id,)).fetchone()[0] == 1
+    db.close()
