@@ -33,7 +33,7 @@ Sahyadri acquisition and Aravali restricted review (Mehta & Rao Legal); Malabar 
 
 `cd backend` then `python -m pytest`. Timing: with the server running, `python measure.py`, then reseed.
 
-One edit reached a second user in: ____ ms (autosave also waits 800 ms after typing stops).
+One edit reached a second user in: 206 ms (autosave also waits 800 ms after typing stops).
 
 ## End-to-end check (run `python seed.py` first)
 
