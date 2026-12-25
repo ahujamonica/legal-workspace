@@ -19,6 +19,25 @@ Optional: `AI_DELAY` (seconds, default 1.5), `DATA_DIR`, `CRASH_MERGE=1` (stops 
 
 maya@mehtarao.example, arjun@mehtarao.example, nisha@mehtarao.example, kabir@reviewer.example, leena@iyermenon.example
 
+## Starting cases
+Sahyadri acquisition and Aravali restricted review (Mehta & Rao Legal); Malabar supplier matter (Iyer & Menon Associates).
+
+## Roles
+- Partner: manage members and invitations, approve and merge, plus all editor actions.
+- Editor: files, drafts, branches, review requests, conflict resolution, AI.
+- Invited reviewer: read, comment and request changes.
+
+## End-to-end check (run seed.py first)
+1. Arjun and Nisha edit agreement v1; Leena cannot see the case.
+2. Branch from History, edit the same clause on both, comment as Kabir.
+3. Request review, resolve, approve as Maya, change main, re-approve, merge.
+4. Delay an AI reply and edit the text; remove Nisha while she is offline.
+5. Restart the backend and reopen history, comments and approvals.
+
+## Also not done
+No delete or archive for documents, so "Source unavailable" is not shown. Comments work on Word drafts only, not PDFs.
+React with JavaScript is used instead of Next.js with TypeScript, to keep it simple.
+
 ## Checks
 
 `cd backend` then `python -m pytest`. Timing: with the server running, `python measure.py`, then reseed.
