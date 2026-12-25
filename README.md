@@ -44,4 +44,4 @@ One edit reached a second user in: \_\_\_\_ ms (autosave also waits 800 ms after
 ## Libraries and AI help
 
 FastAPI, Uvicorn, cryptography, python-docx, pdfplumber, python-multipart, websockets, pytest, httpx, React, Vite.
-I used an AI assistant to understand difficult concepts, to plan, and to implement the project, including writing code.
+I used an AI assistant to understand difficult concepts, to plan, and to implement the project, including writing few parts of the code.
